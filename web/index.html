@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Unified Multimodal Synthesis</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Rebuild missing brain MRI scans and mark the tumor, in your browser.">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23080b0f'/%3E%3Cellipse cx='16' cy='16' rx='9' ry='11' fill='none' stroke='%23dfeaf1' stroke-width='2'/%3E%3Cpath d='M5 17h22' stroke='%23f0567a' stroke-width='2.5'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+<a class="skip" href="#lab">Skip to the scan lab</a>
+<header class="nav" id="nav">
+  <a class="brand" href="#top"><svg viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="16" rx="10" ry="12.5"/><path d="M3 17h26"/></svg>Unified Multimodal Synthesis</a>
+  <nav aria-label="Sections">
+    <a href="#lab">Scan lab</a><a href="#how">How it works</a><a href="#results">Results</a><a href="#training">Training</a>
+  </nav>
+</header>
+
+<main>
+<section class="hero" id="top">
+  <div class="stage"><canvas id="hero-brain" tabindex="0" aria-label="Rotating 3D brain built from a real MRI scan, with the tumor glowing inside. Drag or use the arrow keys to turn it."></canvas></div>
+  <div class="hero-copy">
+    <h1>Rebuild the missing scan. Find the tumor.</h1>
+    <p>A brain tumor study uses four kinds of MRI. When some are missing, one network redraws them from the scans you have, and a second marks the tumor. Both run here in your browser.</p>
+    <p class="actions"><a class="btn" href="#lab">Open the scan lab</a><a class="btn quiet" href="#how">See how it works</a></p>
+  </div>
+  <div class="hero-key">
+    <ul class="key" aria-label="Tumor colours">
+      <li><i class="enhancing"></i>Enhancing tumor</li><li><i class="core"></i>Tumor core</li><li><i class="edema"></i>Swelling</li>
+    </ul>
+    <p id="hero-note">A real T1 scan from the BraTS 2019 dataset. Drag to turn it.</p>
+  </div>
+</section>
+
+<section class="lab" id="lab">
+  <div class="wrap">
+    <div class="head">
+      <h2>Scan lab</h2>
+      <p>Pick a patient the models never trained on, or add your own scans. Switch a scan off to see the network rebuild it before it looks for the tumor.</p>
+    </div>
+    <div class="bench">
+      <div class="panel inputs">
+        <h3>Patient</h3>
+        <div class="seg" id="patients" role="group" aria-label="Demo patients"></div>
+        <h3>Scans</h3>
+        <ul class="slots" id="slots"></ul>
+        <label class="drop" id="drop"><input type="file" id="files" multiple accept=".nii,.gz,application/gzip"><span><b>Add your own scans</b> as .nii or .nii.gz files. They stay on this device.</span></label>
+        <button class="btn wide" id="run" type="button" disabled>Find the tumor</button>
+        <div class="progress" id="progress" hidden><i></i></div>
+        <p class="status" id="status" role="status" aria-live="polite"></p>
+      </div>
+
+      <div class="viewer">
+        <div class="viewbar">
+          <div class="seg" id="views" role="group" aria-label="Scan shown"></div>
+          <div class="seg small" id="versions" role="group" aria-label="Rebuilt or real scan" hidden></div>
+        </div>
+        <div class="film"><canvas id="slice" width="768" height="768" role="img" aria-label="MRI slice"></canvas>
+          <span class="mark l" aria-hidden="true">R</span><span class="mark r" aria-hidden="true">L</span>
+          <p class="empty" id="film-empty">Loading a patient…</p>
+          <p class="tag" id="film-tag" hidden></p>
+        </div>
+        <div class="scrub"><label for="depth">Slice</label><input type="range" id="depth" min="0" max="95" value="48"><output id="depth-out" for="depth">48</output></div>
+        <div class="toggles">
+          <label><input type="checkbox" id="show-pred" checked>Prediction</label>
+          <label id="truth-wrap"><input type="checkbox" id="show-truth">Expert outline</label>
+          <label class="range">Strength<input type="range" id="opacity" min="10" max="100" value="60"></label>
+        </div>
+      </div>
+
+      <div class="panel findings">
+        <div class="mini"><canvas id="lab-brain" tabindex="0" aria-label="3D view of the loaded brain and predicted tumor"></canvas></div>
+        <div id="findings"></div>
+      </div>
+    </div>
+    <p class="fine">For research and teaching only. This is not a medical device, and its output must not be used to diagnose or treat anyone.</p>
+  </div>
+</section>
+
+<section class="how" id="how">
+  <div class="wrap">
+    <div class="head">
+      <h2>What happens when a scan is missing</h2>
+      <p>Click a scan on the left to remove it. Every picture below is real output from the trained models for that combination.</p>
+    </div>
+    <div class="flow" id="flow">
+      <svg class="wires" id="wires" aria-hidden="true"></svg>
+      <div class="col" id="flow-in"></div>
+      <div class="node" id="flow-mix"><b>Fusion</b><span>strongest signal + attention</span></div>
+      <div class="col" id="flow-out"></div>
+      <div class="node" id="flow-net"><b>U-Net</b><span>labels every pixel</span></div>
+      <div class="end"><canvas id="flow-mask" width="384" height="384" role="img" aria-label="Predicted tumor"></canvas><span>Predicted</span><canvas id="flow-truth" width="384" height="384" role="img" aria-label="Expert outline"></canvas><span>Expert</span></div>
+    </div>
+    <p class="caption" id="flow-text" aria-live="polite"></p>
+    <dl class="parts">
+      <div><dt>Four encoders</dt><dd>Each kind of scan gets its own encoder. It shrinks the image twice while going from 1 to 64 feature channels.</dd></div>
+      <div><dt>Fusion (DFUM)</dt><dd>The available scans are merged two ways: the strongest response at each point, and an attention-weighted mix from 3, 5 and 7 pixel filters.</dd></div>
+      <div><dt>Four decoders</dt><dd>From that shared summary, each decoder draws one full scan. Only the missing ones are used; your real scans are kept as they are.</dd></div>
+      <div><dt>Tumor U-Net</dt><dd>It reads all four scans together and sorts each pixel into healthy tissue, swelling, tumor core or enhancing tumor.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="results light" id="results">
+  <div class="wrap" id="results-body"></div>
+</section>
+
+<section class="training light" id="training">
+  <div class="wrap" id="training-body"></div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p><b>Unified Multimodal Synthesis</b></p>
+    <p>Trained on the BraTS 2019 brain tumor dataset. Research and teaching only; not for clinical use.</p>
+    <p><a href="#top">Back to the top</a></p>
+  </div>
+</footer>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

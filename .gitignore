@@ -1,0 +1,14 @@
+node_modules/
+dist/
+__pycache__/
+*.pyc
+
+# VGG16 is a 553 MB public download, over GitHub's 100 MB limit
+vgg16-397923af.pth
+
+# Resume files; the *_best.pt weights are small and kept
+training/weights/*_last.pt
+training/weights/*.tmp
+
+# Unpacked into web/public and training/weights
+site_files.zip
