@@ -1,7 +1,7 @@
 import { $, el, choices, bytes } from './lib/dom.js';
 import { readNifti, writeMask, ScanError } from './lib/nifti.js';
 import { SCANS, SIZE, windowOf, placeSlice, checkSet } from './lib/prepare.js';
-import { REGIONS, volumes, dice } from './lib/measure.js';
+import { REGIONS, volumes, dice, dropTinyEnhancing } from './lib/measure.js';
 import { BrainView, TUMOR, pack } from './scene/brain.js';
 
 const BASE = new URL('./', document.baseURI).href;
@@ -11,7 +11,7 @@ const wait = () => new Promise((r) => setTimeout(r, 16));
 
 const S = {
   vols: [null, null, null, null], names: ['', '', '', ''], on: [false, false, false, false],
-  truth: null, made: [null, null, null, null], mask: null, usedOn: null, view: 3, real: false,
+  truth: null, made: [null, null, null, null], mask: null, dropped: 0, usedOn: null, view: 3, real: false,
   k: 48, busy: false, job: 0, tops: [1, 1, 1, 1], label: '',
 };
 let brain, worker, box, packed, trained = false, demo = [];
@@ -52,7 +52,7 @@ export function startLab(results) {
 function reset() {
   S.job++;
   S.busy = false;
-  Object.assign(S, { truth: null, mask: null, usedOn: null, made: [null, null, null, null], real: false });
+  Object.assign(S, { truth: null, mask: null, dropped: 0, usedOn: null, made: [null, null, null, null], real: false });
   $('#progress').hidden = true;
 }
 
@@ -182,6 +182,7 @@ function run() {
   const used = [...S.on];
   S.busy = true;
   S.mask = new Uint8Array(n);
+  S.dropped = 0;
   S.usedOn = used;
   S.made = used.map((on) => (on ? null : new Float32Array(n)));
   S.real = false;
@@ -219,6 +220,7 @@ function run() {
       $('#run').disabled = false;
       $('#progress').hidden = true;
       S.k = busiest(w, d);
+      S.dropped = dropTinyEnhancing(S.mask, spacing());
       slots(); findings(); model3d(); draw();
       say(`Finished ${w.n} slices in ${m.seconds.toFixed(1)} seconds.`);
     }
@@ -330,6 +332,7 @@ function findings() {
       ? el('div', {}, el('h3', {}, 'Predicted tumor size'), el('p.big', { style: { marginTop: '10px', color: 'var(--ink)' } }, v.whole.toFixed(v.whole < 10 ? 1 : 0), el('small', {}, ' ml')))
       : el('h3', {}, 'No tumor was marked in these slices'),
     el('dl.rows', {}, row('enhancing', 'Enhancing tumor', ml(v.enhancing)), row('core', 'Tumor core', ml(v.core)), row('edema', 'Swelling', ml(v.edema))),
+    S.dropped > 0 && el('p', {}, `The model marked ${S.dropped < 0.01 ? 'under 0.01' : S.dropped.toFixed(2)} ml as enhancing. That little is usually a false alarm, so it is counted as core. A very small real one would be missed.`),
     rebuilt.length > 0 && el('p', {}, `${rebuilt.join(', ')} ${rebuilt.length > 1 ? 'were' : 'was'} rebuilt, not measured. Expect a less reliable result.${rebuilt.includes('T1CE') ? ' Without a real T1CE scan, the core and enhancing sizes are usually wrong.' : ''}`),
   ];
   if (S.truth) {

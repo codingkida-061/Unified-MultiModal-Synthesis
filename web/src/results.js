@@ -133,6 +133,7 @@ export function startResults(r) {
     el('div.notes', {}, el('h3', {}, 'What to keep in mind'),
       el('p', {}, `The original run reported ${pct(f.WT)}, ${pct(f.TC)} and ${pct(f.ET)} for whole tumor, core and enhancing tumor. Those were measured on patients it had trained on, so they are not comparable with the test scores above.`),
       el('p', {}, 'The models read the central 96 slices of a scan. A tumor at the very top or bottom of the brain can be missed.'),
+      el('p', {}, 'If less than 0.5 ml of enhancing tumor is marked in the whole brain, it is counted as core, because so little is usually a false alarm. A very small real one would be missed.'),
       el('p', {}, 'Rebuilt scans are estimates. The generator can miss or soften real detail, especially contrast enhancement, which only a T1CE scan truly shows.'),
       el('p', {}, 'Every patient in the training data had a tumor and a cleaned-up, aligned scan. Healthy brains and raw hospital scans were never tested.')));
 }

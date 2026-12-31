@@ -12,6 +12,21 @@ The maths and the parameters are unchanged.
 import torch
 import torch.nn as nn
 
+# A whole brain with less enhancing tumor than this (mm3, so 0.5 ml) is taken to have none.
+# Chosen on the 20 validation patients and the 25 that no split uses, never on the test ones.
+MIN_ENHANCING = 500
+
+
+def drop_tiny_enhancing(lab):
+    """Relabel enhancing tumor (3) as core (1), in place, if the whole volume holds too little.
+
+    `lab` is one patient's label volume with 1 mm3 voxels, as BraTS has. The website does
+    the same in web/src/lib/measure.js.
+    """
+    if (lab == 3).sum() < MIN_ENHANCING:
+        lab[lab == 3] = 1
+    return lab
+
 
 class GenConv(nn.Module):
     def __init__(self, in_c, out_c):
