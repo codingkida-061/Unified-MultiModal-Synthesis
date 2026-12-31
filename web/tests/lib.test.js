@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { gzipSync } from 'fflate';
 import { readNifti, reorient, writeMask, ScanError } from '../src/lib/nifti.js';
 import { sliceToInput, placeSlice, windowOf, checkSet, SIZE } from '../src/lib/prepare.js';
-import { volumes, dice, busiestSlice, REGIONS } from '../src/lib/measure.js';
+import { volumes, dice, busiestSlice, dropTinyEnhancing, REGIONS } from '../src/lib/measure.js';
 
 const dims = [6, 5, 4];
 const labels = Uint8Array.from({ length: 120 }, (_, i) => i % 4);
@@ -70,6 +70,19 @@ test('scan sets are checked before running', () => {
   assert.match(checkSet([null, null]), /at least one/);
   assert.match(checkSet([{ dims: [1, 2, 3] }, { dims: [1, 2, 4] }]), /different sizes/);
   assert.equal(checkSet([null, { dims: [1, 2, 3] }]), null);
+});
+
+test('a tiny enhancing volume becomes core, a real one is kept', () => {
+  const m = new Uint8Array(2000);
+  m.fill(2, 0, 100); m.fill(3, 100, 599);                       // 499 voxels
+  const big = m.slice();
+  big[599] = 3;                                                 // 500 voxels
+  assert.equal(dropTinyEnhancing(m, [1, 1, 1]), 0.499);
+  assert.deepEqual([m[99], m[100], m[598], m[599]], [2, 1, 1, 0]);
+  assert.equal(dropTinyEnhancing(m, [1, 1, 1]), 0);             // nothing left to change
+  assert.equal(dropTinyEnhancing(big, [1, 1, 1]), 0);
+  assert.equal(big[100], 3);
+  assert.equal(dropTinyEnhancing(big.slice(), [0.5, 1, 1]), 0.25);   // measured in ml, not voxels
 });
 
 test('volumes, overlap and busiest slice', () => {

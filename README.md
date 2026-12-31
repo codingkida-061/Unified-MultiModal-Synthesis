@@ -22,9 +22,9 @@ Dice overlap with the expert outlines, averaged over 40 test patients the models
 
 | Scans | Whole tumor | Core | Enhancing |
 |---|---|---|---|
-| All four | 87% | 78% | 66% |
-| T1CE missing and rebuilt | 83% | 34% | 11% |
-| FLAIR missing and rebuilt | 83% | 76% | 65% |
+| All four | 87% | 78% | 70% |
+| T1CE missing and rebuilt | 83% | 34% | 15% |
+| FLAIR missing and rebuilt | 83% | 76% | 71% |
 
 A rebuilt T1CE scan does not replace a real one: the core and enhancing tumor are mostly lost without it.
 
@@ -54,6 +54,7 @@ A rebuilt T1CE scan does not replace a real one: the core and enhancing tumor ar
 1. Each scan is cropped to 192 x 192, limited to the central 96 slices, and scaled to 0–1 per slice.
 2. The generator encodes the scans that are available, fuses them (strongest response plus attention), and decodes all four. Only the missing ones are used.
 3. The U-Net reads the four scans and labels each pixel as background, tumor core, swelling (edema) or enhancing tumor.
+4. If less than 0.5 ml of enhancing tumor is marked in the whole brain, it is relabelled as core, because so little is usually a false alarm. The limit was chosen on 45 patients outside the training and test groups. A very small real one is lost.
 
 ## Differences from the original notebook
 

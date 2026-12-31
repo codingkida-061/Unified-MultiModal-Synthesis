@@ -18,7 +18,7 @@ import onnxruntime as ort
 import torch
 from PIL import Image
 
-from models import Generator, UNet
+from models import Generator, UNet, drop_tiny_enhancing
 
 SCANS = ["T1", "T2", "T1CE", "FLAIR"]
 
@@ -96,6 +96,7 @@ def main():
     for s in range(0, 96, 8):
         b = torch.from_numpy(case[:4, s:s + 8]).transpose(0, 1).float() / 255
         pred[24:216, 24:216, 29 + s:29 + s + b.shape[0]] = seg(b).argmax(1).numpy().transpose(1, 2, 0)
+    drop_tiny_enhancing(pred)
     vol = np.clip(t1 / np.percentile(t1[t1 > 0], 99.5), 0, 1)
     vol = np.stack([(vol * 255).astype(np.uint8), pred * 85], -1)[24:216, 12:228, 0:152]
     (a.public / "demo" / "hero.bin.gz").write_bytes(

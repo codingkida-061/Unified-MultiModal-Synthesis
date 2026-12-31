@@ -5,6 +5,18 @@ export const REGIONS = [
   { key: 'ET', name: 'Enhancing tumor', test: (v) => v === 3 },
 ];
 
+// A whole brain with less enhancing tumor than this is taken to have none.
+// The same rule as drop_tiny_enhancing in training/models.py, where the number is explained.
+export const MIN_ENHANCING_ML = 0.5;
+
+/** Relabels a too-small enhancing volume as core, in place. Returns how many ml it changed. */
+export function dropTinyEnhancing(mask, spacing) {
+  const { enhancing } = volumes(mask, spacing);
+  if (!enhancing || enhancing >= MIN_ENHANCING_ML) return 0;
+  for (let i = 0; i < mask.length; i++) if (mask[i] === 3) mask[i] = 1;
+  return enhancing;
+}
+
 export function volumes(mask, spacing) {
   const c = [0, 0, 0, 0];
   for (let i = 0; i < mask.length; i++) c[mask[i]]++;
