@@ -1,4 +1,4 @@
-import { $, el, svg } from './lib/dom.js';
+import { $, el, svg, paper } from './lib/dom.js';
 import { SCANS } from './lib/prepare.js';
 
 const N = 192;
@@ -25,7 +25,7 @@ export async function startExplain(results) {
   }
   const on = [true, true, false, true];
   const paint = (cv, img, x, y, back) => {
-    const g = cv.getContext('2d');
+    const g = paper(cv);
     g.fillStyle = '#000';
     g.fillRect(0, 0, cv.width, cv.height);
     if (back) { g.globalAlpha = 0.75; g.drawImage(back, 3 * N, 0, N, N, 0, 0, cv.width, cv.height); g.globalAlpha = 1; }

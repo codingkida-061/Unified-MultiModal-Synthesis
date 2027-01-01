@@ -8,8 +8,8 @@ const headers = {
 
 export default defineConfig({
   base: './',
-  server: { headers },
-  preview: { headers },
+  server: { port: 5183, strictPort: true, headers },
+  preview: { port: 5183, strictPort: true, headers },
   worker: { format: 'es' },
   optimizeDeps: { exclude: ['onnxruntime-web'] },
   build: { target: 'es2022', chunkSizeWarningLimit: 900 },

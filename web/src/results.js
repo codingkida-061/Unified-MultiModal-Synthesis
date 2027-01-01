@@ -1,4 +1,4 @@
-import { $, el, svg, showTip, hideTip } from './lib/dom.js';
+import { $, el, svg, choices, showTip, hideTip } from './lib/dom.js';
 import { SCANS } from './lib/prepare.js';
 import runs from './data/notebook-runs.json';
 
@@ -59,41 +59,66 @@ function scores(r) {
       style: { left: `${p[k] * 100}%` },
       onpointermove: (e) => showTip(e, [p.id, `${name}: ${pct(p[k])}`]), onpointerleave: hideTip,
     })));
-    return el('div.score', {}, el('h3', {}, el(`i.${cls}`), name), el('b', {}, pct(r.all_scans[k])), el('p', {}, what[k]),
+    return el('div.score', {}, el('h3', {}, el(`i.${cls}`), name), el('b', {}, pct(r.all_scans[k])), el('p', {}, `${what[k]} Version 1 scored ${pct(r.v1_all_scans[k])}.`),
       strip, el('div.scale', {}, el('span', {}, '0%'), el('span', {}, 'each dot is a patient'), el('span', {}, '100%')));
   }));
 }
 
 function missing(r) {
-  const lanes = r.combos.map((c) => {
-    const f = c.filled.WT, b = c.blank.WT;
-    const show = (e) => showTip(e, [`Available: ${c.have.join(', ')}`, `Rebuilt first: ${pct(f)}`, `Left blank: ${pct(b)}`]);
-    return el('div.row', { onpointermove: show, onpointerleave: hideTip }, el('span', {}, c.have.join(' + ')),
-      el('div.lane', {}, el('u', { style: { left: `${Math.min(f, b) * 100}%`, width: `${Math.abs(f - b) * 100}%` } }),
-        el('i.b', { style: { left: `${b * 100}%` } }), el('i.a', { style: { left: `${f * 100}%` } })), el('b', {}, pct(f)));
-  });
-  const wins = r.combos.filter((c) => c.filled.WT > c.blank.WT).length;
-  const mean = (k) => r.combos.reduce((s, c) => s + c[k].WT, 0) / r.combos.length;
-  const avgOf = (g, withCe) => { const v = r.combos.filter((c) => c.have.includes('T1CE') === withCe).map((c) => c.filled[g]); return pct(v.reduce((a, b) => a + b, 0) / v.length); };
-  return el('div.chart', {}, el('h3', {}, `Rebuilding helps find the whole tumor in ${wins} of ${r.combos.length} missing-scan cases`),
-    el('p', {}, `Whole-tumor match for each set of available scans. On average it is ${pct(mean('filled'))} when missing scans are rebuilt and ${pct(mean('blank'))} when they are left blank. The tumor model never trained on blank scans, so that comparison is an easy one to win.`),
-    el('p', {}, `T1CE is the scan that matters most. When it is missing, the core match averages ${avgOf('TC', false)} and the enhancing match ${avgOf('ET', false)}, even after rebuilding. When it is there, they average ${avgOf('TC', true)} and ${avgOf('ET', true)}.`),
-    el('div.legend', {}, el('span', {}, el('i.a'), 'Missing scans rebuilt'), el('span', {}, el('i.b'), 'Missing scans left blank')),
-    el('div.dumb', {}, lanes),
-    table('Show the numbers', ['Available', 'Rebuilt WT', 'TC', 'ET', 'Blank WT', 'TC', 'ET'],
-      r.combos.map((c) => [c.have.join(' + '), ...['filled', 'blank'].flatMap((k) => REG.map(([g]) => pct(c[k][g])))])));
+  const all = r.combos.flatMap((c) => REG.map(([g]) => c.filled[g] > c.v1[g]));
+  const mean = (k, g, of = r.combos) => of.reduce((s, c) => s + c[k][g], 0) / of.length;
+  const noCe = r.combos.filter((c) => !c.have.includes('T1CE')), withCe = r.combos.filter((c) => c.have.includes('T1CE'));
+  const lanes = el('div.dumb'), text = el('p'), pick = el('div.seg', { role: 'group', 'aria-label': 'Tumor part shown' });
+  const show = (g) => {
+    const name = REG.find(([k]) => k === g)[1].toLowerCase();
+    text.textContent = `On average, the ${name} match rises from ${pct(mean('v1', g))} to ${pct(mean('filled', g))}. A tumor model trained to work around blank scans, without rebuilding them, reaches ${pct(mean('blank', g))}.`;
+    lanes.replaceChildren(...r.combos.map((c) => {
+      const f = c.filled[g], b = c.v1[g];
+      const tip = (e) => showTip(e, [`Available: ${c.have.join(', ')}`, `Version 2: ${pct(f)}`, `Version 1: ${pct(b)}`, `Trained on blanks: ${pct(c.blank[g])}`]);
+      return el('div.row', { onpointermove: tip, onpointerleave: hideTip }, el('span', {}, c.have.join(' + ')),
+        el('div.lane', {}, el('u', { style: { left: `${Math.min(f, b) * 100}%`, width: `${Math.abs(f - b) * 100}%` } }),
+          el('i.b', { style: { left: `${b * 100}%` } }), el('i.a', { style: { left: `${f * 100}%` } })), el('b', {}, pct(f)));
+    }));
+  };
+  choices(pick, REG.map(([k, name]) => [k, name]), 'WT', show);
+  show('WT');
+  return el('div.chart', {}, el('h3', {}, `With scans missing, version 2 beats version 1 in ${all.filter(Boolean).length} of ${all.length} comparisons`),
+    el('p', {}, `T1CE still matters most. Without it the enhancing match averages ${pct(mean('filled', 'ET', noCe))}; with it, ${pct(mean('filled', 'ET', withCe))}.`),
+    pick, text,
+    el('div.legend', {}, el('span', {}, el('i.a'), 'Version 2'), el('span', {}, el('i.b'), 'Version 1')),
+    lanes,
+    table('Show the numbers', ['Available', 'Version 2 WT', 'TC', 'ET', 'Version 1 WT', 'TC', 'ET', 'Trained on blanks WT', 'TC', 'ET'],
+      r.combos.map((c) => [c.have.join(' + '), ...['filled', 'v1', 'blank'].flatMap((k) => REG.map(([g]) => pct(c[k][g])))])));
+}
+
+const bar = (name, v, color, tip) => el('div.row', { onpointermove: (e) => showTip(e, tip), onpointerleave: hideTip },
+  el('span', {}, name), el('div.lane', {}, el('u.bar', { style: { width: `${v * 100}%`, background: `var(--${color})` } })));
+
+function honest(r) {
+  const c = r.coverage, name = ['Own range', 'One range for all'];
+  const group = (own, one) => el('div.dumb', {}, [[name[0], own, 'edema'], [name[1], one, 'core']].flatMap(([n, v, col]) => {
+    const b = bar(n, v, col, [n, `Held the true size: ${pct(v)}`, `Target: ${pct(c.target)}`]);
+    b.append(el('b', {}, pct(v)));
+    return b;
+  }));
+  return el('div.chart', {}, el('h3', {}, 'Size ranges that widen when scans are missing'),
+    el('p', {}, `The scan lab gives a range for the true tumor size. It is meant to hold for ${pct(c.target)} of patients. The ranges come from how far off the model was on ${c.calibration_patients} separate patients, measured again for each set of scans.`),
+    el('p.sub', {}, 'Enhancing tumor when T1CE is missing'), group(c.et_without_t1ce, c.et_without_t1ce_one_range),
+    el('p.sub', {}, 'All tumor parts and sets of scans'), group(c.all, c.all_one_range),
+    el('p', {}, `How often the range held on the ${r.patients} test patients. “One range for all” uses the error measured with all four scans, which is too sure of itself when a scan is gone.`));
 }
 
 function rebuilt(r) {
-  const one = r.combos.filter((c) => c.have.length === 3);
-  const rows = SCANS.map((s) => { const c = one.find((x) => !x.have.includes(s)); return [s, c.psnr[s], c.ssim[s]]; });
-  const lo = r.combos.filter((c) => c.have.length === 1);
-  const avg = (cs, k) => { const v = cs.flatMap((c) => Object.values(c[k])); return v.reduce((a, b) => a + b, 0) / v.length; };
+  const rows = SCANS.map((s) => { const c = r.combos.find((x) => x.have.length === 3 && !x.have.includes(s)); return [s, c.ssim[s], c.tumor_error[s]]; });
+  const lone = r.combos.filter((c) => c.have.length === 1).flatMap((c) => Object.values(c.ssim));
   return el('div.chart', {}, el('h3', {}, 'How close the rebuilt scans are'),
-    el('p', {}, `Each scan rebuilt from the other three. Structural similarity runs from 0 to 1, where 1 is identical. With only one scan to work from, it averages ${avg(lo, 'ssim').toFixed(2)}.`),
-    el('div.dumb', {}, rows.map(([s, p, q]) => el('div.row', { onpointermove: (e) => showTip(e, [`${s} rebuilt`, `Similarity (SSIM): ${q.toFixed(3)}`, `PSNR: ${p.toFixed(1)} dB`]), onpointerleave: hideTip },
-      el('span', {}, s), el('div.lane', {}, el('u', { style: { left: 0, width: `${q * 100}%`, height: '14px', marginTop: '-7px', background: 'var(--edema)', borderRadius: '0 4px 4px 0' } })), el('b', {}, q.toFixed(2))))),
-    table('Show the numbers', ['Rebuilt scan', 'SSIM', 'PSNR (dB)'], rows.map(([s, p, q]) => [s, q.toFixed(3), p.toFixed(1)])));
+    el('p', {}, `Each scan rebuilt from the other three. Structural similarity runs from 0 to 1, where 1 is identical. With only one scan to work from, it averages ${(lone.reduce((a, b) => a + b, 0) / lone.length).toFixed(2)}.`),
+    el('div.dumb', {}, rows.map(([s, q, t]) => {
+      const b = bar(s, q, 'edema', [`${s} rebuilt`, `Similarity (SSIM): ${q.toFixed(3)}`, `Average error inside the tumor: ${pct(t)} of the brightness scale`]);
+      b.append(el('b', {}, q.toFixed(2)));
+      return b;
+    })),
+    table('Show the numbers', ['Rebuilt scan', 'SSIM', 'Error inside the tumor'], rows.map(([s, q, t]) => [s, q.toFixed(3), t.toFixed(3)])));
 }
 
 export function startResults(r) {
@@ -104,7 +129,7 @@ export function startResults(r) {
     body.replaceChildren(
       el('div.head', {}, el('h2', {}, `Tested on ${r.patients} patients the models had never seen`),
         el('p', {}, 'The score is Dice overlap: 100% means the predicted tumor and the expert outline match exactly, 0% means they do not touch.')),
-      scores(r), el('div.duo', {}, missing(r), rebuilt(r)));
+      scores(r), el('div.duo', {}, missing(r), el('div.stack', {}, honest(r), rebuilt(r))));
   }
 
   const t = $('#training-body');
@@ -126,13 +151,15 @@ export function startResults(r) {
       el('p', {}, 'The original Kaggle experiments, with the curves they actually printed. Each point comes from one small batch of training patients, which is why the lines jump around.')),
     el('div.runs', {}, kaggle),
     ...(r ? [el('div.duo', {},
-      el('div.chart', {}, el('h3', {}, 'Final tumor model'), el('p', {}, 'The four-class U-Net, retrained so that its scores could be checked fairly. Dice on 20 validation patients after each epoch.'),
+      el('div.chart', {}, el('h3', {}, 'Final tumor model, version 2'), el('p', {}, 'A deeper U-Net that also sees the neighbouring slices, and practised on rebuilt scans. Dice on 20 validation patients after each epoch, with all four scans.'),
         lineChart({ tall: true, series: REG.map(([k, name, color]) => ({ name: name.split(' ')[0], color, points: r.history.seg.map((h) => h[k]) })), lo: 0, hi: 1, fmt: two, label: 'Validation Dice per epoch' })),
-      el('div.chart', {}, el('h3', {}, 'Final generator'), el('p', {}, 'The VGG-guided generator, retrained on the same patients. Similarity (SSIM) of scans rebuilt for the validation patients.'),
+      el('div.chart', {}, el('h3', {}, 'Final generator, version 2'), el('p', {}, 'The VGG-guided design, now fusing the scans at four scales and paying extra attention to the tumor. Similarity (SSIM) of scans rebuilt for the validation patients.'),
         lineChart({ tall: true, series: [{ color: 'edema', points: r.history.synth.map((h) => h.SSIM) }], lo: 0, hi: 1, fmt: two, label: 'Validation SSIM per epoch' })))] : []),
     el('div.notes', {}, el('h3', {}, 'What to keep in mind'),
       el('p', {}, `The original run reported ${pct(f.WT)}, ${pct(f.TC)} and ${pct(f.ET)} for whole tumor, core and enhancing tumor. Those were measured on patients it had trained on, so they are not comparable with the test scores above.`),
       el('p', {}, 'The models read the central 96 slices of a scan. A tumor at the very top or bottom of the brain can be missed.'),
+      el('p', {}, 'If less than 0.5 ml of enhancing tumor is marked in the whole brain, it is counted as core, because so little is usually a false alarm. A very small real one would be missed.'),
+      el('p', {}, 'The size ranges hold on average over many patients like those in the dataset. They promise nothing about one patient, and nothing about scans from other sources.'),
       el('p', {}, 'Rebuilt scans are estimates. The generator can miss or soften real detail, especially contrast enhancement, which only a T1CE scan truly shows.'),
       el('p', {}, 'Every patient in the training data had a tumor and a cleaned-up, aligned scan. Healthy brains and raw hospital scans were never tested.')));
 }

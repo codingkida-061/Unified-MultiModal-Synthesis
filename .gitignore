@@ -10,5 +10,11 @@ vgg16-397923af.pth
 training/weights/*_last.pt
 training/weights/*.tmp
 
-# Unpacked into web/public and training/weights
-site_files.zip
+# Unpacked into web/public, training/weights and training/weights2
+site_files*.zip
+
+# Agent tools and skills, only used on this computer
+.claude/
+.agents/
+.agent/
+skills-lock.json

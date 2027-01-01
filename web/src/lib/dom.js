@@ -21,6 +21,22 @@ export function svg(tag, attrs = {}, text) {
   return n;
 }
 
+/**
+ * A 2D canvas kept in normal memory. When the graphics driver restarts, canvases on the
+ * graphics card come back empty; these keep their picture.
+ */
+export const paper = (canvas) => canvas.getContext('2d', { willReadFrequently: true });
+
+const ICONS = {
+  prev: 'M15 5l-7 7 7 7', next: 'M9 5l7 7-7 7', save: 'M12 4v11m-5-4.5l5 5 5-5M5 20h14',
+  spin: 'M20 12a8 8 0 1 1-2.6-5.9M20 3.5V8h-4.5', find: 'M4 8V5a1 1 0 0 1 1-1h3m8 0h3a1 1 0 0 1 1 1v3m0 8v3a1 1 0 0 1-1 1h-3m-8 0H5a1 1 0 0 1-1-1v-3M8 12h8',
+};
+export function icon(name) {
+  const s = svg('svg', { viewBox: '0 0 24 24', class: 'icon', 'aria-hidden': 'true' });
+  s.append(svg('path', { d: ICONS[name] }));
+  return s;
+}
+
 /** Row of buttons where one is pressed. */
 export function choices(box, items, current, pick) {
   box.replaceChildren(...items.map(([value, label]) => el('button', {

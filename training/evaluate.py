@@ -6,6 +6,9 @@ For all 15 combinations of available scans it reports whole-patient Dice
   filled : missing scans rebuilt by the generator, then segmented (what the site does)
   blank  : missing scans left empty, then segmented (what you get without the generator)
 plus PSNR / SSIM of every rebuilt scan. The all-scans row always uses every slice.
+
+Scores include the cleanup in models.drop_tiny_enhancing. It turns enhancing tumor into
+core, so it can only change the ET score.
 """
 import argparse
 import itertools
@@ -16,7 +19,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from models import Generator, UNet
+from models import MIN_ENHANCING, Generator, UNet
 from train import DEV, Slices, ssim_map
 
 SCANS = ["T1", "T2", "T1CE", "FLAIR"]
@@ -24,17 +27,24 @@ REGIONS = {"WT": lambda z: z > 0, "TC": lambda z: (z == 1) | (z == 3), "ET": lam
 
 
 class Overlap:
-    def __init__(self):
-        self.i, self.n = torch.zeros(3, device=DEV), torch.zeros(3, device=DEV)
+    """Dice of one patient, added up batch by batch. step: 2 if only every second slice is seen."""
+
+    def __init__(self, step=1):
+        self.step = step
+        self.i, self.p, self.t = (torch.zeros(3, device=DEV) for _ in range(3))
 
     def add(self, p, t):
         for r, f in enumerate(REGIONS.values()):
             a, b = f(p), f(t)
             self.i[r] += (a & b).sum()
-            self.n[r] += a.sum() + b.sum()
+            self.p[r] += a.sum()
+            self.t[r] += b.sum()
 
     def dice(self):
-        return [1.0 if n == 0 else 2 * i / n for i, n in zip(self.i.tolist(), self.n.tolist())]
+        i, p, t = self.i.tolist(), self.p.tolist(), self.t.tolist()
+        if p[2] * self.step < MIN_ENHANCING:           # same as drop_tiny_enhancing
+            i[2] = p[2] = 0
+        return [1.0 if a + b == 0 else 2 * c / (a + b) for c, a, b in zip(i, p, t)]
 
 
 @torch.no_grad()
@@ -60,7 +70,7 @@ def main():
     t0 = time.time()
     for n, (cid, vol) in enumerate(zip(test.ids, test.vols), 1):
         whole = Overlap()
-        part = {(c, k): Overlap() for c in combos for k in ("filled", "blank")}
+        part = {(c, k): Overlap(a.stride) for c in combos for k in ("filled", "blank")}
         q = {c: ([], []) for c in combos}
         for step, use in ((1, "full"), (a.stride, "combos")):
             idx = np.arange(0, vol.shape[1], step)

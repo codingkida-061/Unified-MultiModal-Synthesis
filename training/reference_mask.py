@@ -11,7 +11,7 @@ import nibabel as nib
 import numpy as np
 import torch
 
-from models import Generator, UNet
+from models import Generator, UNet, drop_tiny_enhancing
 
 SCANS = ["T1", "T2", "T1CE", "FLAIR"]
 
@@ -41,5 +41,6 @@ with torch.no_grad():
         if gone:
             b = b * mb + gen(b * mb, ac[s:s + 8]) * (1 - mb)
         lab[24:216, 24:216, 29 + s:29 + s + len(b)] = seg(b).argmax(1).numpy().transpose(1, 2, 0)
+drop_tiny_enhancing(lab)
 a.out.write_bytes(lab.tobytes(order="F"))
 print(a.out.name, "voxels per label:", np.bincount(lab.ravel(), minlength=4).tolist())
