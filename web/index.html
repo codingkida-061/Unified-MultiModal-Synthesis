@@ -27,6 +27,7 @@
     <p class="actions"><a class="btn" href="#lab">Open the scan lab</a><a class="btn quiet" href="#how">See how it works</a></p>
   </div>
   <div class="hero-key">
+    <label class="cut" hidden>Move the cut<input type="range" id="hero-cut" min="22" max="96" value="60" aria-label="Height of the cut through the brain"></label>
     <ul class="key" aria-label="Tumor colours">
       <li><i class="enhancing"></i>Enhancing tumor</li><li><i class="core"></i>Tumor core</li><li><i class="edema"></i>Swelling</li>
     </ul>
@@ -62,7 +63,11 @@
           <p class="empty" id="film-empty">Loading a patient…</p>
           <p class="tag" id="film-tag" hidden></p>
         </div>
-        <div class="scrub"><label for="depth">Slice</label><input type="range" id="depth" min="0" max="95" value="48"><output id="depth-out" for="depth">48</output></div>
+        <div class="scrub"><label for="depth">Slice</label>
+          <button class="step" id="prev" type="button" aria-label="Previous slice"></button>
+          <div class="track"><svg id="strip" preserveAspectRatio="none" role="img" aria-label="No tumor marked yet"></svg><input type="range" id="depth" min="0" max="95" value="48"></div>
+          <button class="step" id="next" type="button" aria-label="Next slice"></button>
+          <output id="depth-out" for="depth">48</output></div>
         <div class="toggles">
           <label><input type="checkbox" id="show-pred" checked>Prediction</label>
           <label id="truth-wrap"><input type="checkbox" id="show-truth">Expert outline</label>
@@ -71,7 +76,9 @@
       </div>
 
       <div class="panel findings">
-        <div class="mini"><canvas id="lab-brain" tabindex="0" aria-label="3D view of the loaded brain and predicted tumor"></canvas></div>
+        <div class="mini"><canvas id="lab-brain" tabindex="0" aria-label="3D view of the loaded brain and predicted tumor. Drag or use the arrow keys to turn it."></canvas></div>
+        <div class="tools"><div class="seg small" id="look" role="group" aria-label="Look at the brain from"></div><button class="step" id="spin" type="button" aria-pressed="true" aria-label="Turn the brain slowly"></button></div>
+        <label class="see" id="through-wrap" hidden>Show the tumor through the brain<input type="range" id="through" min="0" max="100" value="55"></label>
         <div id="findings"></div>
       </div>
     </div>
@@ -95,10 +102,10 @@
     </div>
     <p class="caption" id="flow-text" aria-live="polite"></p>
     <dl class="parts">
-      <div><dt>Four encoders</dt><dd>Each kind of scan gets its own encoder. It shrinks the image twice while going from 1 to 64 feature channels.</dd></div>
-      <div><dt>Fusion (DFUM)</dt><dd>The available scans are merged two ways: the strongest response at each point, and an attention-weighted mix from 3, 5 and 7 pixel filters.</dd></div>
-      <div><dt>Four decoders</dt><dd>From that shared summary, each decoder draws one full scan. Only the missing ones are used; your real scans are kept as they are.</dd></div>
-      <div><dt>Tumor U-Net</dt><dd>It reads all four scans together and sorts each pixel into healthy tissue, swelling, tumor core or enhancing tumor.</dd></div>
+      <div><dt>Four encoders</dt><dd>Each kind of scan gets its own encoder. It reads a slice together with the two next to it, and shrinks it three times while going from 3 to 128 channels.</dd></div>
+      <div><dt>Fusion (DFUM)</dt><dd>At four scales, the available scans are merged two ways: the strongest response at each point, and an attention-weighted mix from 3, 5 and 7 pixel filters.</dd></div>
+      <div><dt>Four decoders</dt><dd>From the merged features, fine and coarse, each decoder draws one full scan. Only the missing ones are used; your real scans are kept as they are.</dd></div>
+      <div><dt>Tumor U-Net</dt><dd>It reads all four scans, is told which ones are real, and sorts each pixel into healthy tissue, swelling, tumor core or enhancing tumor.</dd></div>
     </dl>
   </div>
 </section>

@@ -3,12 +3,24 @@ import { startResults } from './results.js';
 import { startExplain } from './explain.js';
 import { startLab } from './lab.js';
 import { BrainView } from './scene/brain.js';
+import { buildField } from './scene/field.js';
 import { gunzipSync } from 'fflate';
 
 const nav = $('#nav');
 const solid = () => nav.classList.toggle('solid', scrollY > 40);
 addEventListener('scroll', solid, { passive: true });
 solid();
+
+// Mark the section being read in the menu.
+const links = new Map([...document.querySelectorAll('.nav nav a')].map((a) => [a.hash.slice(1), a]));
+const reading = new IntersectionObserver((seen) => {
+  for (const e of seen) {
+    if (!e.isIntersecting) continue;
+    for (const a of links.values()) a.removeAttribute('aria-current');
+    links.get(e.target.id)?.setAttribute('aria-current', 'true');
+  }
+}, { rootMargin: '-45% 0px -50% 0px' });
+for (const s of document.querySelectorAll('main > section')) reading.observe(s);
 
 async function hero() {
   const note = $('#hero-note');
@@ -17,12 +29,12 @@ async function hero() {
     let raw = new Uint8Array(await bytes(new URL('demo/hero.bin.gz', document.baseURI)));
     if (raw[0] === 0x1f && raw[1] === 0x8b) raw = gunzipSync(raw);
     const dims = [192, 216, 152];
-    const out = new Uint8Array((raw.length / 2) * 4);
-    for (let i = 0, o = 0; i < raw.length; i += 2, o += 4) {
-      out[o] = raw[i];
-      if (raw[i + 1]) out[o + Math.round(raw[i + 1] / 85)] = 255;
-    }
-    view.setVolume(out, dims);
+    const n = raw.length / 2, scan = new Uint8Array(n), labels = new Uint8Array(n);
+    for (let i = 0; i < n; i++) { scan[i] = raw[2 * i]; labels[i] = Math.round(raw[2 * i + 1] / 85); }
+    view.setVolume(buildField(scan, labels, dims));
+    const cut = $('#hero-cut');
+    $('.cut').hidden = false;
+    cut.oninput = () => { view.sweep = false; view.target = cut.value / 100; view.wake(); };
     return true;
   } catch (e) {
     console.warn(e);
